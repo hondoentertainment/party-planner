@@ -5,10 +5,11 @@ import { useEventItems, useEventMembers, useEventPermissions } from "../lib/hook
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { useToast } from "../lib/toast";
-import { useDebouncedSave } from "../lib/useDebouncedSave";
 import { logActivity } from "../lib/activity";
+import { useItemDraft } from "../lib/useItemDraft";
 import { AssigneePicker } from "./ChecklistModule";
 import { formatMoney } from "../lib/format";
+import { MoneyInput } from "../components/MoneyInput";
 import { SortableList, SortableRow } from "../components/Sortable";
 
 interface ShopMeta extends Record<string, unknown> {
@@ -211,7 +212,7 @@ export function ShoppingModule({ event }: { event: EventRow }) {
 }
 
 function ShopRow({
-  item,
+  item: remote,
   members,
   eventId,
   canEdit,
@@ -225,26 +226,17 @@ function ShopRow({
   optimisticUpdate: (id: string, patch: Partial<EventItem>) => void;
   optimisticDelete: (id: string) => void;
 }) {
+  const { item, update, updateNow } = useItemDraft(remote, canEdit);
   const meta = (item.meta as ShopMeta) ?? {};
   const { user } = useAuth();
   const toast = useToast();
-  const update = async (patch: Partial<EventItem>) => {
-    if (!canEdit) return;
-    const { error } = await supabase.from("event_items").update(patch).eq("id", item.id);
-    if (error) toast.error(error.message);
-  };
-  const updateMeta = async (m: Partial<ShopMeta>) => {
-    await update({ meta: { ...meta, ...m } });
-  };
-  const [titleVal, setTitleVal] = useDebouncedSave(item.title, (next) => update({ title: next }));
+  const updateMeta = (meta: Partial<ShopMeta>) => update({ meta });
   const rowId = useId();
   const togglePurchased = async () => {
     if (!canEdit) return;
     const next = item.status === "done" ? "todo" : "done";
     optimisticUpdate(item.id, { status: next });
-    const { error } = await supabase.from("event_items").update({ status: next }).eq("id", item.id);
-    if (error) {
-      toast.error(error.message);
+    if (!(await updateNow({ status: next }))) {
       optimisticUpdate(item.id, { status: item.status });
     } else if (next === "done" && user) {
       logActivity(eventId, user.id, `bought "${item.title}"`);
@@ -285,13 +277,13 @@ function ShopRow({
         className={`flex-1 min-w-[140px] bg-transparent border-0 focus:outline-hidden text-sm font-medium ${
           purchased ? "line-through text-slate-400" : ""
         }`}
-        value={titleVal}
-        onChange={(e) => setTitleVal(e.target.value)}
+        value={item.title}
+        onChange={(e) => update({ title: e.target.value })}
         disabled={!canEdit}
       />
       <input
         id={`${rowId}-qty`}
-        aria-label={`Quantity for ${item.title}`}
+        aria-label={`Quantity for ${remote.title}`}
         type="number"
         min={0}
         step={0.5}
@@ -303,43 +295,35 @@ function ShopRow({
       />
       <input
         id={`${rowId}-unit`}
-        aria-label={`Unit for ${item.title}`}
+        aria-label={`Unit for ${remote.title}`}
         className="w-16 bg-slate-100 border-0 rounded-sm px-2 py-1 text-xs"
         placeholder="unit"
         value={meta.unit ?? ""}
         onChange={(e) => updateMeta({ unit: e.target.value })}
         disabled={!canEdit}
       />
-      <input
+      <MoneyInput
         id={`${rowId}-estimated-cost`}
-        aria-label={`Estimated cost for ${item.title}`}
+        aria-label={`Estimated cost for ${remote.title}`}
         className="w-24 bg-slate-100 border-0 rounded-sm px-2 py-1 text-xs"
         placeholder="Est. $"
-        value={meta.est_cost_cents ? (meta.est_cost_cents / 100).toFixed(2) : ""}
-        onChange={(e) =>
-          updateMeta({
-            est_cost_cents: Math.round((Number(e.target.value) || 0) * 100),
-          })
-        }
+        cents={meta.est_cost_cents}
+        onCentsChange={(cents) => updateMeta({ est_cost_cents: cents })}
         disabled={!canEdit}
       />
-      <input
+      <MoneyInput
         id={`${rowId}-actual-cost`}
-        aria-label={`Actual cost for ${item.title}`}
+        aria-label={`Actual cost for ${remote.title}`}
         className="w-24 bg-slate-100 border-0 rounded-sm px-2 py-1 text-xs"
         placeholder="Actual $"
-        value={meta.cost_cents ? (meta.cost_cents / 100).toFixed(2) : ""}
-        onChange={(e) =>
-          updateMeta({
-            cost_cents: Math.round((Number(e.target.value) || 0) * 100),
-          })
-        }
+        cents={meta.cost_cents}
+        onCentsChange={(cents) => updateMeta({ cost_cents: cents })}
         disabled={!canEdit}
       />
       <AssigneePicker
         members={members}
         current={assignee}
-        onChange={(id) => update({ assignee_id: id })}
+        onChange={(id) => void updateNow({ assignee_id: id })}
         disabled={!canEdit}
       />
       {canEdit && (

@@ -414,6 +414,8 @@ export function EventSettings({ event }: { event: EventRow }) {
         <button
           type="button"
           className="btn-secondary"
+          disabled={!event.starts_at}
+          title={event.starts_at ? undefined : "Set a date for the event first"}
           onClick={() => downloadEventIcs(event)}
         >
           <CalendarPlus size={16} />

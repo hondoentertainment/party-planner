@@ -6,11 +6,14 @@ Vite + React (TypeScript) app for collaborative party planning: events, per-cate
 
 ## Stack
 
-- **Vite 8**, **React 19**, **TypeScript**, **Tailwind 3**
+- **Vite 8**, **React 19**, **TypeScript**, **Tailwind 4**
 - **react-router-dom** — routing in [src/App.tsx](src/App.tsx)
 - **@supabase/supabase-js** — client in [src/lib/supabase.ts](src/lib/supabase.ts); auth + profile in [src/lib/auth.tsx](src/lib/auth.tsx)
 - **@dnd-kit** — sortable rows/lists
 - Optional: **Sentry** (`VITE_SENTRY_DSN`), **PWA** (`vite-plugin-pwa` in [vite.config.ts](vite.config.ts))
+- Unit tests: **Vitest** — `npm test` ([src/lib/](src/lib/), [tests/](tests/)). Keep test files out of `api/`: Vercel deploys everything there.
+- Event rows edit through [src/lib/useItemDraft.ts](src/lib/useItemDraft.ts). Never bind an input straight to a server value and save per keystroke; fast typing loses letters.
+- Signed-in E2E without secrets: `npm run supabase:start`, then `npm run test:e2e:local`.
 - E2E: **Playwright** — `npm run test:e2e`, **`npm run verify`**, or **`npm run ci`** (lint + build + e2e; [e2e/](e2e/)). [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the same. Preview defaults to port **4291**; [playwright.config.ts](playwright.config.ts) loads `E2E_*` from `.env.local`. Set `VITE_SUPABASE_*` and `E2E_*` in GitHub secrets for full CI.
 - **ESLint** — `npm run lint`; `react-hooks/set-state-in-effect` and `react-hooks/refs` are off for this codebase; `react-refresh/only-export-components` is off under `src/lib/`.
 
@@ -25,7 +28,8 @@ npm run dev                 # default http://localhost:5173
 ```bash
 npm run build
 npm run lint
-npm run verify      # lint + build + playwright (optional E2E_* in .env or env)
+npm test
+npm run verify      # lint + unit tests + build + playwright (optional E2E_* in .env or env)
 npm run preflight   # lint + build + check-deploy-env (no Playwright; good before push)
 npm run ops:smoke -- https://<deployed-origin>   # HTTP smoke (default paths mirror GitHub Smoke; also SMOKE_URL in .env.local)
 npm run db:types   # optional; writes src/lib/database.types.gen.ts

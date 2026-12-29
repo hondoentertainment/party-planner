@@ -38,6 +38,7 @@ jobs:
         run: npm audit --omit=dev --audit-level=high || true
         continue-on-error: true
       - run: npm run lint
+      - run: npm test
       - run: npm run build
       # --strict needs VITE_SUPABASE_* from Actions secrets. Dependabot PRs do
       # not receive those secrets, so keep the check advisory when they are empty.
@@ -52,7 +53,7 @@ jobs:
 
   e2e:
     needs: lint-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -74,6 +75,33 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-artifacts
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+
+  # The same browser tests against a throwaway Supabase built from the
+  # migrations in this repository. Needs no secrets, so sign-in, planning and
+  # guest RSVPs are tested on every pull request, Dependabot's included.
+  e2e-signed-in:
+    needs: lint-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run supabase:start
+      - run: npm run test:e2e:local
+      - name: Upload Playwright artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-artifacts-signed-in
           path: |
             test-results/
             playwright-report/

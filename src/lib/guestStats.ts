@@ -87,8 +87,16 @@ export function aggregateGuestStatsFromMetaRows(rows: { meta: unknown }[]): Gues
   return { byRsvp, totalAttendees, total: rows.length };
 }
 
-export function exportGuestsCsv(filename: string, guests: EventItem[]) {
-  const esc = (cell: string) => `"${cell.replace(/"/g, '""')}"`;
+/**
+ * Guests type their own names and notes, and a spreadsheet runs any cell that
+ * starts with one of these characters as a formula. A leading ' keeps it text.
+ */
+function csvCell(cell: string) {
+  const safe = /^\s*[=+\-@]/.test(cell) ? `'${cell}` : cell;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export function buildGuestsCsv(guests: EventItem[]) {
   const rows: string[][] = [["name", "email", "rsvp", "plus_ones", "dietary", "notes"]];
   for (const g of guests) {
     const m = (g.meta ?? {}) as GuestMeta;
@@ -101,7 +109,11 @@ export function exportGuestsCsv(filename: string, guests: EventItem[]) {
       (g.description ?? "").replace(/\r?\n/g, " "),
     ]);
   }
-  const csv = rows.map((r) => r.map((c) => esc(c)).join(",")).join("\r\n");
+  return rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+}
+
+export function exportGuestsCsv(filename: string, guests: EventItem[]) {
+  const csv = buildGuestsCsv(guests);
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

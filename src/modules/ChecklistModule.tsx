@@ -5,10 +5,10 @@ import { useEventItems, useEventMembers, useEventPermissions } from "../lib/hook
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { useToast } from "../lib/toast";
-import { useDebouncedSave } from "../lib/useDebouncedSave";
 import { logActivity } from "../lib/activity";
+import { useItemDraft } from "../lib/useItemDraft";
 import { SwipeableRow } from "../components/SwipeableRow";
-import { format, parseISO, isValid } from "date-fns";
+import { formatDueDay } from "../lib/format";
 
 export type ChecklistField = "due" | "assignee" | "notes" | "status_chip";
 
@@ -150,7 +150,7 @@ export function ChecklistModule({
 }
 
 function ChecklistRow({
-  item,
+  item: remote,
   members,
   fields,
   metaFields,
@@ -173,39 +173,14 @@ function ChecklistRow({
   const toast = useToast();
   const rowId = useId();
 
-  const update = async (patch: Partial<EventItem>, opts?: { optimistic?: boolean }) => {
-    if (!canEdit) return;
-    if (opts?.optimistic) optimisticUpdate(item.id, patch);
-    const { error } = await supabase
-      .from("event_items")
-      .update({ ...patch, updated_at: new Date().toISOString() })
-      .eq("id", item.id);
-    if (error) {
-      toast.error(error.message);
-    }
-  };
-
-  const updateMeta = async (key: string, value: unknown) => {
-    const meta = { ...(item.meta as Record<string, unknown>), [key]: value };
-    await update({ meta });
-  };
-
-  const [titleVal, setTitleVal] = useDebouncedSave(item.title, (next) => update({ title: next }));
-  const [notesVal, setNotesVal] = useDebouncedSave(item.description ?? "", (next) =>
-    update({ description: next })
-  );
+  const { item, update, updateNow } = useItemDraft(remote, canEdit);
 
   const cycleStatus = async () => {
     if (!canEdit) return;
     const order: ItemStatus[] = ["todo", "in_progress", "done"];
     const next = order[(order.indexOf(item.status) + 1) % order.length];
     optimisticUpdate(item.id, { status: next });
-    const { error } = await supabase
-      .from("event_items")
-      .update({ status: next, updated_at: new Date().toISOString() })
-      .eq("id", item.id);
-    if (error) {
-      toast.error(error.message);
+    if (!(await updateNow({ status: next }))) {
       optimisticUpdate(item.id, { status: item.status });
     } else if (next === "done" && user) {
       logActivity(eventId, user.id, `completed "${item.title}"`);
@@ -224,6 +199,7 @@ function ChecklistRow({
   };
 
   const assignee = members.find((m) => m.id === item.assignee_id);
+  const dueLabel = formatDueDay(item.due_at, "MMM d, yyyy");
 
   return (
     <li className="list-none">
@@ -237,7 +213,7 @@ function ChecklistRow({
           className="mt-0.5 shrink-0 min-h-[44px] min-w-[44px] grid place-items-center rounded-lg hover:bg-slate-50"
           title={item.status}
           disabled={!canEdit}
-          aria-label={`Cycle status for ${item.title} (currently ${formatStatus(item.status)})`}
+          aria-label={`Cycle status for ${remote.title} (currently ${formatStatus(item.status)})`}
         >
           {item.status === "done" ? (
             <CheckCircle2 size={20} className="text-emerald-500" />
@@ -248,12 +224,12 @@ function ChecklistRow({
           )}
         </button>
         <input
-          aria-label={`Title for ${item.title}`}
+          aria-label={`Title for ${remote.title}`}
           className={`flex-1 bg-transparent border-0 focus:outline-hidden text-sm ${
             item.status === "done" ? "line-through text-slate-400" : ""
           }`}
-          value={titleVal}
-          onChange={(e) => setTitleVal(e.target.value)}
+          value={item.title}
+          onChange={(e) => update({ title: e.target.value })}
           disabled={!canEdit}
         />
         <div className="flex items-center gap-1 flex-wrap">
@@ -261,18 +237,18 @@ function ChecklistRow({
             <AssigneePicker
               members={members}
               current={assignee}
-              onChange={(id) => update({ assignee_id: id })}
+              onChange={(id) => void updateNow({ assignee_id: id })}
               disabled={!canEdit}
             />
           )}
           {fields.includes("due") && (
             <input
-              aria-label={`Due date for ${item.title}`}
+              aria-label={`Due date for ${remote.title}`}
               type="date"
               className="text-xs px-2 py-1 rounded-sm border border-slate-200 bg-white"
               value={item.due_at ? item.due_at.slice(0, 10) : ""}
               onChange={(e) =>
-                update({ due_at: e.target.value ? new Date(e.target.value).toISOString() : null })
+                void updateNow({ due_at: e.target.value ? new Date(e.target.value).toISOString() : null })
               }
               disabled={!canEdit}
             />
@@ -314,10 +290,12 @@ function ChecklistRow({
                   value={String(value)}
                   placeholder={mf.placeholder}
                   onChange={(e) =>
-                    updateMeta(
-                      mf.key,
-                      mf.type === "number" ? Number(e.target.value) || 0 : e.target.value
-                    )
+                    update({
+                      meta: {
+                        [mf.key]:
+                          mf.type === "number" ? Number(e.target.value) || 0 : e.target.value,
+                      },
+                    })
                   }
                   disabled={!canEdit}
                 />
@@ -330,16 +308,16 @@ function ChecklistRow({
               <textarea
                 id={`${rowId}-notes`}
                 className="input min-h-[60px]"
-                value={notesVal}
-                onChange={(e) => setNotesVal(e.target.value)}
+                value={item.description ?? ""}
+                onChange={(e) => update({ description: e.target.value })}
                 disabled={!canEdit}
                 placeholder="Anything else…"
               />
             </div>
           )}
-          {item.due_at && isValid(parseISO(item.due_at)) && (
+          {dueLabel && (
             <div className="text-xs text-slate-500">
-              Due {format(parseISO(item.due_at), "MMM d, yyyy")}
+              Due {dueLabel}
             </div>
           )}
         </div>

@@ -37,7 +37,8 @@ export class EventAgent {
 
   async createBlankEvent(name: string, options: BlankEventOptions = {}) {
     await this.page.getByRole("button", { name: /new event/i }).first().click();
-    await this.page.getByRole("button", { name: /blank event/i }).click();
+    // The dashboard behind the dialog has its own "blank event" buttons.
+    await this.page.getByRole("dialog").getByRole("button", { name: /blank event/i }).click();
     await this.page.getByLabel(/event name/i).fill(name);
 
     if (options.location) {
@@ -151,7 +152,10 @@ export class EventAgent {
 
   async assignFirstTaskTo(displayName: string) {
     await this.page.getByRole("button", { name: "Assign task" }).first().click();
-    await this.page.getByRole("button", { name: new RegExp(escapeRegExp(displayName), "i") }).click();
+    await this.page
+      .getByRole("dialog", { name: /choose assignee/i })
+      .getByRole("button", { name: new RegExp(escapeRegExp(displayName), "i") })
+      .click();
     await expect(
       this.page.getByRole("button", { name: new RegExp(`Assigned to ${escapeRegExp(displayName)}`, "i") }).first()
     ).toBeVisible({ timeout: 15_000 });

@@ -90,7 +90,16 @@ dropdown, and forward-to-a-friend share. Optionally integrates with
    password links (e.g. `https://my-app-*.vercel.app` if allowed) to
    **Redirect URLs**; otherwise email links can fail on previews.
 
-### E2E and CI (optional)
+### Tests
+
+- `npm test` runs the unit tests (a second or so).
+- `npm run supabase:start`, then `npm run test:e2e:local`, runs every browser
+  test, signed-in ones included, against a throwaway Supabase on your computer.
+  It needs Docker and no secrets, and never touches the real project. Stop it
+  with `npx supabase stop`.
+- GitHub Actions does both on every pull request.
+
+### E2E against a hosted project (optional)
 
 - In GitHub: **Settings → Secrets and variables → Actions**, add:
   - `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (same as local / Vercel) so
@@ -103,7 +112,7 @@ dropdown, and forward-to-a-friend share. Optionally integrates with
   `playwright.config.ts`); set `PW_PREVIEW_PORT` or `PLAYWRIGHT_BASE_URL` to override. Use
   `PW_REUSE_DEV_SERVER=1` if you want Playwright to attach to an already running preview
   on that port.
-- Run **`npm run verify`** (alias **`npm run ci`**) before pushing: `lint` + `build` + `test:e2e`
+- Run **`npm run verify`** (alias **`npm run ci`**) before pushing: `lint` + `test` + `build` + `test:e2e`
   — the same as [GitHub Actions](.github/workflows/ci.yml) with optional repo secrets. Playwright
   reads `E2E_EMAIL` and `E2E_PASSWORD` from **`.env.local`** (see
   [playwright.config.ts](playwright.config.ts)) so you do not need to export them manually.

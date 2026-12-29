@@ -7,6 +7,7 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { useToast } from "../lib/toast";
 import { logActivity } from "../lib/activity";
+import { useItemDraft } from "../lib/useItemDraft";
 import { AssigneePicker } from "./ChecklistModule";
 
 const COURSES = [
@@ -161,7 +162,7 @@ export function FoodModule({ event }: { event: EventRow }) {
 }
 
 function FoodRow({
-  item,
+  item: remote,
   eventId,
   members,
   canEdit,
@@ -172,14 +173,9 @@ function FoodRow({
   canEdit: boolean;
 }) {
   const { user } = useAuth();
+  const { item, update, updateNow } = useItemDraft(remote, canEdit);
   const meta = (item.meta as FoodMeta) ?? {};
-  const update = async (patch: Partial<EventItem>) => {
-    if (!canEdit) return;
-    await supabase.from("event_items").update(patch).eq("id", item.id);
-  };
-  const updateMeta = async (m: Partial<FoodMeta>) => {
-    await update({ meta: { ...meta, ...m } });
-  };
+  const updateMeta = (meta: Partial<FoodMeta>) => update({ meta });
   const remove = async () => {
     if (!canEdit) return;
     await supabase.from("event_items").delete().eq("id", item.id);
@@ -190,7 +186,7 @@ function FoodRow({
     const cur = new Set(meta.dietary ?? []);
     if (cur.has(tag)) cur.delete(tag);
     else cur.add(tag);
-    updateMeta({ dietary: Array.from(cur) });
+    void updateNow({ meta: { dietary: Array.from(cur) } });
   };
   const assignee = members.find((m) => m.id === item.assignee_id);
 
@@ -198,6 +194,7 @@ function FoodRow({
     <li className="card p-3">
       <div className="flex items-start gap-2 flex-wrap">
         <input
+          aria-label={`Title for ${remote.title}`}
           className="flex-1 min-w-[160px] bg-transparent border-0 focus:outline-hidden text-sm font-medium"
           value={item.title}
           onChange={(e) => update({ title: e.target.value })}
@@ -205,9 +202,10 @@ function FoodRow({
         />
         <div className="flex items-center gap-1.5 text-xs">
           <select
+            aria-label={`Course for ${remote.title}`}
             className="bg-slate-100 border-0 rounded-sm px-2 py-1 text-xs"
             value={meta.course ?? "main"}
-            onChange={(e) => updateMeta({ course: e.target.value })}
+            onChange={(e) => void updateNow({ meta: { course: e.target.value } })}
             disabled={!canEdit}
           >
             {COURSES.map((c) => (
@@ -220,6 +218,7 @@ function FoodRow({
             type="number"
             min={0}
             className="w-16 bg-slate-100 border-0 rounded-sm px-2 py-1 text-xs"
+            aria-label={`Servings of ${remote.title}`}
             placeholder="Servings"
             value={meta.servings ?? ""}
             onChange={(e) => updateMeta({ servings: Number(e.target.value) || 0 })}
@@ -228,7 +227,7 @@ function FoodRow({
           <AssigneePicker
             members={members}
             current={assignee}
-            onChange={(id) => update({ assignee_id: id })}
+            onChange={(id) => void updateNow({ assignee_id: id })}
             disabled={!canEdit}
           />
           {canEdit && (
@@ -247,6 +246,7 @@ function FoodRow({
               type="button"
               onClick={() => toggleTag(t)}
               disabled={!canEdit}
+              aria-pressed={on}
               className={`chip ${
                 on ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500"
               }`}
@@ -257,6 +257,7 @@ function FoodRow({
         })}
         <input
           className="text-xs bg-transparent border-b border-slate-200 focus:border-brand-500 focus:outline-hidden px-1 ml-auto w-40"
+          aria-label={`Notes for ${remote.title}`}
           placeholder="Notes / who's bringing"
           value={item.description ?? ""}
           onChange={(e) => update({ description: e.target.value })}

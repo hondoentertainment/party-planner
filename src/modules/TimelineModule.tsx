@@ -15,10 +15,11 @@ import { useEventItems, useEventMembers, useEventPermissions } from "../lib/hook
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { useToast } from "../lib/toast";
-import { useDebouncedSave } from "../lib/useDebouncedSave";
 import { logActivity } from "../lib/activity";
+import { useItemDraft } from "../lib/useItemDraft";
 import { AssigneePicker } from "./ChecklistModule";
-import { format, parseISO, isValid } from "date-fns";
+import { parseISO, isValid } from "date-fns";
+import { formatDueDay } from "../lib/format";
 import { SortableList, SortableRow } from "../components/Sortable";
 
 const PHASES: { key: Phase; label: string; description: string; icon: typeof Sun; color: string }[] = [
@@ -76,13 +77,6 @@ function dueDateInputValue(iso: string | null | undefined): string {
   const d = parseISO(iso);
   if (!isValid(d)) return "";
   return iso.slice(0, 10);
-}
-
-function dueDateLabel(iso: string | null | undefined): string | null {
-  if (!iso) return null;
-  const d = parseISO(iso);
-  if (!isValid(d)) return null;
-  return format(d, "MMM d");
 }
 
 export function TimelineModule({ event }: { event: EventRow }) {
@@ -222,7 +216,7 @@ export function TimelineModule({ event }: { event: EventRow }) {
 }
 
 function TaskRow({
-  item,
+  item: remote,
   members,
   eventId,
   canEdit,
@@ -238,20 +232,13 @@ function TaskRow({
 }) {
   const { user } = useAuth();
   const toast = useToast();
-  const update = async (patch: Partial<EventItem>) => {
-    if (!canEdit) return;
-    const { error } = await supabase.from("event_items").update(patch).eq("id", item.id);
-    if (error) toast.error(error.message);
-  };
-  const [titleVal, setTitleVal] = useDebouncedSave(item.title, (next) => update({ title: next }));
+  const { item, update, updateNow } = useItemDraft(remote, canEdit);
   const cycle = async () => {
     if (!canEdit) return;
     const order = ["todo", "in_progress", "done"] as const;
     const next = order[(order.indexOf(item.status) + 1) % order.length];
     optimisticUpdate(item.id, { status: next });
-    const { error } = await supabase.from("event_items").update({ status: next }).eq("id", item.id);
-    if (error) {
-      toast.error(error.message);
+    if (!(await updateNow({ status: next }))) {
       optimisticUpdate(item.id, { status: item.status });
     } else if (next === "done" && user) {
       logActivity(eventId, user.id, `completed task "${item.title}"`);
@@ -268,11 +255,17 @@ function TaskRow({
     }
   };
   const assignee = members.find((m) => m.id === item.assignee_id);
-  const dueLabel = dueDateLabel(item.due_at);
+  const dueLabel = formatDueDay(item.due_at);
 
   return (
     <div className="group flex items-start gap-2 p-2 rounded-lg border border-slate-100 bg-white hover:border-slate-200">
-      <button onClick={cycle} className="mt-0.5" disabled={!canEdit}>
+      <button
+        type="button"
+        onClick={cycle}
+        className="mt-0.5"
+        disabled={!canEdit}
+        aria-label={`Cycle status for ${remote.title} (currently ${item.status.replace("_", " ")})`}
+      >
         {item.status === "done" ? (
           <CheckCircle2 size={18} className="text-emerald-500" />
         ) : item.status === "in_progress" ? (
@@ -283,20 +276,22 @@ function TaskRow({
       </button>
       <div className="flex-1 min-w-0">
         <input
+          aria-label={`Title for ${remote.title}`}
           className={`w-full bg-transparent border-0 focus:outline-hidden text-sm ${
             item.status === "done" ? "line-through text-slate-400" : ""
           }`}
-          value={titleVal}
-          onChange={(e) => setTitleVal(e.target.value)}
+          value={item.title}
+          onChange={(e) => update({ title: e.target.value })}
           disabled={!canEdit}
         />
         <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
           <input
             type="date"
+            aria-label={`Due date for ${remote.title}`}
             className="bg-transparent border-0 px-0 text-xs"
             value={dueDateInputValue(item.due_at)}
             onChange={(e) =>
-              update({
+              void updateNow({
                 due_at: e.target.value ? new Date(e.target.value).toISOString() : null,
               })
             }
@@ -314,14 +309,14 @@ function TaskRow({
         <AssigneePicker
           members={members}
           current={assignee}
-          onChange={(id) => update({ assignee_id: id })}
+          onChange={(id) => void updateNow({ assignee_id: id })}
           disabled={!canEdit}
         />
         {canEdit && (
           <button
             onClick={remove}
             aria-label="Delete task"
-            className="opacity-0 group-hover:opacity-100 text-rose-400 hover:text-rose-600"
+            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 text-rose-400 hover:text-rose-600"
             title="Delete"
           >
             <Trash2 size={14} />

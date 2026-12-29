@@ -75,7 +75,11 @@ export class PublicEventAgent {
       maybe: /maybe/i,
       no: /can't make it/i,
     } as const;
-    await this.page.getByRole("radio", { name: labels[choice] }).first().click();
+    // The radio itself is visually hidden; guests tap its label.
+    await this.page
+      .getByRole("radiogroup", { name: /rsvp response/i })
+      .getByText(labels[choice])
+      .click();
     await expect(this.page.getByLabel(/your name/i)).toBeVisible({ timeout: 20_000 });
   }
 

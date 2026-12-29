@@ -6,6 +6,7 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { useConfirm } from "../lib/useConfirm";
 import { logActivity } from "../lib/activity";
+import { useItemDraft } from "../lib/useItemDraft";
 import { AssigneePicker } from "./ChecklistModule";
 import { SortableList, SortableRow } from "../components/Sortable";
 
@@ -233,7 +234,7 @@ function PlaylistCard({ item, eventId, canEdit }: { item: EventItem; eventId: st
 }
 
 function TrackRow({
-  item,
+  item: remote,
   eventId,
   members,
   canEdit,
@@ -244,14 +245,9 @@ function TrackRow({
   canEdit: boolean;
 }) {
   const { user } = useAuth();
+  const { item, update, updateNow } = useItemDraft(remote, canEdit);
   const meta = (item.meta as MusicMeta) ?? {};
-  const update = async (patch: Partial<EventItem>) => {
-    if (!canEdit) return;
-    await supabase.from("event_items").update(patch).eq("id", item.id);
-  };
-  const updateMeta = async (m: Partial<MusicMeta>) => {
-    await update({ meta: { ...meta, ...m } });
-  };
+  const updateMeta = (meta: Partial<MusicMeta>) => update({ meta });
   const remove = async () => {
     if (!canEdit) return;
     await supabase.from("event_items").delete().eq("id", item.id);
@@ -263,6 +259,7 @@ function TrackRow({
     <div className="card p-2 flex items-center gap-2 flex-wrap">
       <Music size={14} className="text-slate-400 ml-1" />
       <input
+        aria-label={`Title for ${remote.title}`}
         className="flex-1 min-w-[140px] bg-transparent border-0 focus:outline-hidden text-sm font-medium"
         value={item.title}
         onChange={(e) => update({ title: e.target.value })}
@@ -270,14 +267,16 @@ function TrackRow({
       />
       <input
         className="w-32 bg-slate-100 border-0 rounded-sm px-2 py-1 text-xs"
+        aria-label={`Artist for ${remote.title}`}
         placeholder="Artist"
         value={meta.artist ?? ""}
         onChange={(e) => updateMeta({ artist: e.target.value })}
         disabled={!canEdit}
       />
       <select
+        aria-label={`Set for ${remote.title}`}
         value={meta.set ?? "main"}
-        onChange={(e) => updateMeta({ set: e.target.value })}
+        onChange={(e) => void updateNow({ meta: { set: e.target.value } })}
         className="bg-slate-100 border-0 rounded-sm px-2 py-1 text-xs"
         disabled={!canEdit}
       >
@@ -300,7 +299,7 @@ function TrackRow({
       <AssigneePicker
         members={members}
         current={assignee}
-        onChange={(id) => update({ assignee_id: id })}
+        onChange={(id) => void updateNow({ assignee_id: id })}
         disabled={!canEdit}
       />
       {canEdit && (
