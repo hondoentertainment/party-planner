@@ -175,7 +175,8 @@ If this returns a row, non-owners can use **Leave event** in the app. If it retu
 ## 7. E2E tests in CI
 
 - GitHub Actions (`.github/workflows/ci.yml`) runs **`npm run verify`** (lint, build, Playwright on port 4291 by default) after installing browsers.
-- Add repository secrets `E2E_EMAIL` and `E2E_PASSWORD` for a dedicated test user in your
+- The `e2e-signed-in` job runs the signed-in tests against a throwaway Supabase and needs no secrets.
+- Optional: add repository secrets `E2E_EMAIL` and `E2E_PASSWORD` for a dedicated test user in your
   Supabase project so the signed-in tests (dashboard, new event, settings) are not skipped.
 - **Local:** add the same two variables to `.env.local` (read by [playwright.config.ts](playwright.config.ts), not by Vite) and run `npm run verify` or `npm run ci` for a full pre-push check.
 - Before promoting a release, also run `supabase/verify_remote.sql` against the target Supabase project and confirm every required row reports `OK`. Optional rows for email/web push may remain `MISSING` only when those features are intentionally disabled.

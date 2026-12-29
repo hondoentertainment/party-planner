@@ -6,6 +6,7 @@ import { supabaseHostResolves } from "./agents/test-env";
 // production `UNSUBSCRIBE_TOKEN_SECRET`, which CI does not expose.
 test.describe("notify-unsubscribe edge function", () => {
   test("invalid token responds with redirect to app unsubscribe page", async () => {
+    test.skip(process.env.E2E_NO_EDGE_FUNCTIONS === "1", "edge functions are not running");
     const supabaseUrl =
       process.env.VITE_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
     if (!supabaseUrl) {

@@ -5,6 +5,7 @@ import { useEventItems, useEventMembers, useEventPermissions } from "../lib/hook
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { logActivity } from "../lib/activity";
+import { useItemDraft } from "../lib/useItemDraft";
 import { AssigneePicker } from "./ChecklistModule";
 
 const TYPES = [
@@ -119,7 +120,7 @@ export function BeveragesModule({ event }: { event: EventRow }) {
 }
 
 function BevRow({
-  item,
+  item: remote,
   eventId,
   members,
   canEdit,
@@ -130,14 +131,9 @@ function BevRow({
   canEdit: boolean;
 }) {
   const { user } = useAuth();
+  const { item, update, updateNow } = useItemDraft(remote, canEdit);
   const meta = (item.meta as BevMeta) ?? {};
-  const update = async (patch: Partial<EventItem>) => {
-    if (!canEdit) return;
-    await supabase.from("event_items").update(patch).eq("id", item.id);
-  };
-  const updateMeta = async (m: Partial<BevMeta>) => {
-    await update({ meta: { ...meta, ...m } });
-  };
+  const updateMeta = (meta: Partial<BevMeta>) => update({ meta });
   const remove = async () => {
     if (!canEdit) return;
     await supabase.from("event_items").delete().eq("id", item.id);
@@ -148,12 +144,14 @@ function BevRow({
   return (
     <li className="card p-3 flex items-center gap-2 flex-wrap">
       <input
+        aria-label={`Title for ${remote.title}`}
         className="flex-1 min-w-[140px] bg-transparent border-0 focus:outline-hidden text-sm font-medium"
         value={item.title}
         onChange={(e) => update({ title: e.target.value })}
         disabled={!canEdit}
       />
       <input
+        aria-label={`Quantity of ${remote.title}`}
         type="number"
         min={0}
         step={0.5}
@@ -164,6 +162,7 @@ function BevRow({
       />
       <input
         className="w-20 bg-slate-100 border-0 rounded-sm px-2 py-1 text-xs"
+        aria-label={`Unit for ${remote.title}`}
         placeholder="unit"
         value={meta.unit ?? ""}
         onChange={(e) => updateMeta({ unit: e.target.value })}
@@ -173,13 +172,14 @@ function BevRow({
         <input
           type="checkbox"
           checked={!!meta.alcoholic}
-          onChange={(e) => updateMeta({ alcoholic: e.target.checked })}
+          onChange={(e) => void updateNow({ meta: { alcoholic: e.target.checked } })}
           disabled={!canEdit}
         />
         Alc
       </label>
       <input
         className="flex-1 min-w-[120px] bg-transparent border-b border-slate-200 focus:border-brand-500 focus:outline-hidden text-xs px-1"
+        aria-label={`Notes for ${remote.title}`}
         placeholder="Notes (mixers, ice, garnish…)"
         value={item.description ?? ""}
         onChange={(e) => update({ description: e.target.value })}
@@ -188,7 +188,7 @@ function BevRow({
       <AssigneePicker
         members={members}
         current={assignee}
-        onChange={(id) => update({ assignee_id: id })}
+        onChange={(id) => void updateNow({ assignee_id: id })}
         disabled={!canEdit}
       />
       {canEdit && (

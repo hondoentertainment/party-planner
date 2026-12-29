@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Building2, Plus, Trash2 } from "lucide-react";
 import type { EventRow } from "../lib/database.types";
-import { formatMoney, parseMoneyToCents, formatShortDate } from "../lib/format";
+import { formatMoney, parseMoneyToCents, formatDueDay } from "../lib/format";
 import { useEventPermissions, useVendors } from "../lib/hooks";
 import { supabase } from "../lib/supabase";
 import { useToast } from "../lib/toast";
@@ -123,7 +123,7 @@ export function VendorsModule({ event }: { event: EventRow }) {
               {vendor.phone && <div><dt className="inline font-medium">Phone:</dt> <dd className="inline">{vendor.phone}</dd></div>}
               {vendor.email && <div><dt className="inline font-medium">Email:</dt> <dd className="inline">{vendor.email}</dd></div>}
               <div><dt className="inline font-medium">Deposit:</dt> <dd className="inline">{formatMoney(vendor.deposit_cents)}</dd></div>
-              {vendor.due_at && <div><dt className="inline font-medium">Follow-up:</dt> <dd className="inline">{formatShortDate(vendor.due_at)}</dd></div>}
+              {vendor.due_at && <div><dt className="inline font-medium">Follow-up:</dt> <dd className="inline">{formatDueDay(vendor.due_at, "MMM d, yyyy")}</dd></div>}
             </dl>
           </article>
         ))}

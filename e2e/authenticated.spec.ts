@@ -95,7 +95,7 @@ test.describe("with E2E credentials", () => {
 
     await page.getByRole("button", { name: /notifications/i }).click();
     await expect(page.getByRole("dialog", { name: /notifications/i })).toBeVisible();
-    await expect(page.getByText(/no notifications yet|unread/i)).toBeVisible();
+    await expect(page.getByText(/no notifications yet|unread/i).first()).toBeVisible();
   });
 
   test("opens every party section tab from nested routes", async ({ page }) => {
@@ -200,6 +200,31 @@ test.describe("with E2E credentials", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await events.openMobileMoreSection("Beverages");
     await expect(page.getByRole("heading", { name: /^Beverages$/i })).toBeVisible();
+  });
+
+  test("keeps every letter typed on a slow connection, and saves it", async ({ page }) => {
+    const events = new EventAgent(page);
+    await events.createBlankEvent(`E2E typing ${Date.now()}`);
+    await events.openBeverages();
+    await events.addBeverage("Punch");
+
+    await page.route("**/rest/v1/event_items*", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await route.continue();
+    });
+    const title = page.getByRole("textbox", { name: /^title for/i });
+    await title.click();
+    await title.press("End");
+    await title.pressSequentially(" with fresh mint", { delay: 30 });
+    await expect(title).toHaveValue("Punch with fresh mint");
+
+    // Leave inside the pause before saving: the edit still has to arrive.
+    await page.getByRole("link", { name: /all events/i }).click();
+    await page.waitForResponse(
+      (res) => res.url().includes("/event_items") && res.request().method() === "PATCH"
+    );
+    await page.goBack();
+    await expect(title).toHaveValue("Punch with fresh mint");
   });
 
   test("adds beverages and music planning items", async ({ page }) => {

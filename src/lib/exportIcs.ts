@@ -6,17 +6,21 @@ function icsEscape(s: string) {
   return s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 }
 
-/** RFC 5545: fold long content lines (75 octets) with CRLF + leading space. */
+/** RFC 5545: fold lines at 75 octets with CRLF + space, never inside a character. */
 function foldIcsLine(line: string) {
-  if (line.length <= 75) return line;
-  const out: string[] = [];
-  let rest = line;
-  while (rest.length > 75) {
-    out.push(rest.slice(0, 75));
-    rest = " " + rest.slice(75);
+  const encoder = new TextEncoder();
+  let out = "";
+  let octets = 0;
+  for (const char of line) {
+    const size = encoder.encode(char).length;
+    if (octets + size > 75) {
+      out += "\r\n ";
+      octets = 1;
+    }
+    out += char;
+    octets += size;
   }
-  if (rest) out.push(rest);
-  return out.join("\r\n");
+  return out;
 }
 
 /** Build a single-event .ics (iCalendar) file for calendar apps. */
@@ -30,47 +34,47 @@ export function buildEventIcs(event: EventRow) {
     "PRODID:-//Party Planner//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
-    "BEGIN:VEVENT",
-    `UID:${uid}`,
-    `DTSTAMP:${stamp}`,
   ];
+  // Without a date there is nothing to put on a calendar yet.
   if (event.starts_at) {
     const start = new Date(event.starts_at);
     const end = event.ends_at
       ? new Date(event.ends_at)
       : new Date(start.getTime() + 3 * 60 * 60 * 1000);
-    lines.push(`DTSTART:${formatUtcIcsDate(start)}`, `DTEND:${formatUtcIcsDate(end)}`);
-  } else {
-    const d = event.created_at ? new Date(event.created_at) : now;
-    const day = formatIcsAllDayDate(d);
-    const next = new Date(d);
-    next.setUTCDate(next.getUTCDate() + 1);
-    lines.push(`DTSTART;VALUE=DATE:${day}`, `DTEND;VALUE=DATE:${formatIcsAllDayDate(next)}`);
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:${uid}`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART:${formatUtcIcsDate(start)}`,
+      `DTEND:${formatUtcIcsDate(end)}`,
+      `SUMMARY:${icsEscape(event.name)}`
+    );
+    if (event.location) lines.push(`LOCATION:${icsEscape(event.location)}`);
+    const desc = [event.description, event.partiful_url ? `Partiful: ${event.partiful_url}` : ""]
+      .filter(Boolean)
+      .join("\n");
+    if (desc) lines.push(`DESCRIPTION:${icsEscape(desc)}`);
+    lines.push("END:VEVENT");
   }
-  lines.push(`SUMMARY:${icsEscape(event.name)}`);
-  if (event.location) lines.push(`LOCATION:${icsEscape(event.location)}`);
-  const desc = [event.description, event.partiful_url ? `Partiful: ${event.partiful_url}` : ""]
-    .filter(Boolean)
-    .join("\n");
-  if (desc) lines.push(`DESCRIPTION:${icsEscape(desc)}`);
-  lines.push("END:VEVENT", "END:VCALENDAR");
+  lines.push("END:VCALENDAR");
   return lines.map(foldIcsLine).join("\r\n") + "\r\n";
 }
 
 export function buildEventScheduleIcs(event: EventRow, items: EventItem[]) {
-  const base = buildEventIcs(event).trimEnd().replace("END:VCALENDAR", "");
+  const base = buildEventIcs(event).replace(/\r\nEND:VCALENDAR\r\n$/, "");
   const stamp = formatUtcIcsDate(new Date());
   const taskEvents = items
     .filter((item) => item.due_at)
     .map((item) => {
+      // Tasks are due on a day, not at a time (stored as midnight UTC).
       const start = new Date(item.due_at!);
-      const end = new Date(start.getTime() + 30 * 60 * 1000);
+      const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
       const lines = [
         "BEGIN:VEVENT",
         `UID:${item.id}@party-planner.local`,
         `DTSTAMP:${stamp}`,
-        `DTSTART:${formatUtcIcsDate(start)}`,
-        `DTEND:${formatUtcIcsDate(end)}`,
+        `DTSTART;VALUE=DATE:${formatIcsAllDayDate(start)}`,
+        `DTEND;VALUE=DATE:${formatIcsAllDayDate(end)}`,
         `SUMMARY:${icsEscape(`Task: ${item.title}`)}`,
         item.description ? `DESCRIPTION:${icsEscape(item.description)}` : "",
         "END:VEVENT",

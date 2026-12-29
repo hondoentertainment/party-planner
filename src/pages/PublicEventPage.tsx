@@ -32,7 +32,7 @@ import type {
 import type {
   LookupRsvpByTokenResult,
 } from "../lib/types.rsvpRecovery";
-import { formatEventDate } from "../lib/format";
+import { formatDueDay, formatEventDate } from "../lib/format";
 import { downloadPublicEventIcs } from "../lib/exportIcs";
 import {
   applyPublicPageMeta,
@@ -347,7 +347,7 @@ export function PublicEventPage() {
         )}
 
         {/* Item 2.6 / Item 10 — single Add-to-calendar dropdown */}
-        <AddToCalendarMenu event={event} />
+        {event.starts_at && <AddToCalendarMenu event={event} />}
 
         {/* Existing sections, in original order */}
         <section className="card p-5">
@@ -362,7 +362,7 @@ export function PublicEventPage() {
                 <li key={item.id} className="text-sm border-l-2 border-brand-200 pl-3">
                   <div className="font-medium">{item.title}</div>
                   <div className="text-xs text-slate-500">
-                    {item.due_at ? formatEventDate(item.due_at) : phaseLabel(item.phase)}
+                    {formatDueDay(item.due_at, "EEE, MMM d") ?? phaseLabel(item.phase)}
                   </div>
                   {item.description && <div className="text-slate-500">{item.description}</div>}
                 </li>
@@ -1089,7 +1089,7 @@ function musicSetLabel(set?: string) {
 }
 
 function buildGoogleCalendarUrl(event: PublicEventShare["event"]) {
-  const start = event.starts_at ? new Date(event.starts_at) : new Date();
+  const start = new Date(event.starts_at!); // the menu only shows once a date is set
   const end = event.ends_at
     ? new Date(event.ends_at)
     : new Date(start.getTime() + 3 * 60 * 60 * 1000);
@@ -1105,7 +1105,7 @@ function buildGoogleCalendarUrl(event: PublicEventShare["event"]) {
 }
 
 function buildOutlookCalendarUrl(event: PublicEventShare["event"]) {
-  const start = event.starts_at ? new Date(event.starts_at) : new Date();
+  const start = new Date(event.starts_at!); // the menu only shows once a date is set
   const end = event.ends_at
     ? new Date(event.ends_at)
     : new Date(start.getTime() + 3 * 60 * 60 * 1000);
@@ -1122,7 +1122,7 @@ function buildOutlookCalendarUrl(event: PublicEventShare["event"]) {
 }
 
 function buildYahooCalendarUrl(event: PublicEventShare["event"]) {
-  const start = event.starts_at ? new Date(event.starts_at) : new Date();
+  const start = new Date(event.starts_at!); // the menu only shows once a date is set
   const end = event.ends_at
     ? new Date(event.ends_at)
     : new Date(start.getTime() + 3 * 60 * 60 * 1000);

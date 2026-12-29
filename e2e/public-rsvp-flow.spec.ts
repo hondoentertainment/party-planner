@@ -68,6 +68,7 @@ test.describe("with E2E credentials — public RSVP happy path", () => {
 
     await events.createBlankEvent(stamp, {
       location: "RSVP test backyard",
+      startsAt: "2030-07-04T18:00",
     });
     const publicUrl = await events.createPublicShareLink();
 
@@ -128,7 +129,8 @@ test.describe("with E2E credentials — public RSVP happy path", () => {
 
       // Required-name errors are exposed through both alert text and input
       // invalid state so screen-reader users get the same recovery path.
-      await publicEvent.submitRsvp();
+      // Nothing is sent to the server, so don't wait for a response here.
+      await publicPage.getByRole("button", { name: /send rsvp/i }).click();
       await expect(
         publicPage.getByRole("alert").filter({ hasText: /please tell us your name/i }),
       ).toBeVisible();
@@ -228,7 +230,7 @@ test.describe("with E2E credentials — public RSVP happy path", () => {
       // Second submit — same email, different display name + RSVP (still one logical guest).
       await publicPage.getByRole("button", { name: /update rsvp/i }).click();
       await publicPage.getByLabel(/your name/i).fill(guestNameSecond);
-      await publicPage.getByRole("radio", { name: /maybe/i }).first().click();
+      await publicEvent.pickRsvpChoice("maybe");
       await expect(publicPage.getByLabel(/email \(optional\)/i)).toHaveValue(guestEmail);
       await publicEvent.submitRsvp();
       await publicEvent.expectRsvpThanks(guestNameSecond);

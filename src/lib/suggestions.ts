@@ -136,9 +136,12 @@ export function computeSuggestions(
   const daysSince = daysSinceStart(ctx.event.starts_at, now);
   const inFuture = isInFuture(ctx.event.starts_at, now);
 
+  // Nothing left to invite, cook or assign once the party is over.
+  const isOver = daysSince != null && daysSince >= 1;
+
   // 1. No public share link.
   const hasActiveLink = ctx.shareLinks.some((l) => l.enabled && !l.revoked_at);
-  if (!hasActiveLink) {
+  if (!hasActiveLink && !isOver) {
     out.push({
       id: "no_public_link",
       severity: "info",
@@ -153,7 +156,7 @@ export function computeSuggestions(
   // 2. Capacity shortfall.
   const confirmedYes = countConfirmedGuests(ctx.items);
   const totalServings = countTotalServings(ctx.items);
-  if (confirmedYes > totalServings) {
+  if (confirmedYes > totalServings && !isOver) {
     out.push({
       id: "food_capacity",
       severity: "warn",
@@ -194,7 +197,7 @@ export function computeSuggestions(
   const unassignedTasks = ctx.items.filter(
     (i) => i.kind === "task" && i.assignee_id == null && i.status !== "done",
   ).length;
-  if (unassignedTasks >= 3) {
+  if (unassignedTasks >= 3 && !isOver) {
     out.push({
       id: "unassigned_tasks",
       severity: "warn",

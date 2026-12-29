@@ -32,8 +32,8 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { useToast } from "../lib/toast";
 import { logActivity } from "../lib/activity";
+import { useItemDraft } from "../lib/useItemDraft";
 import { Modal } from "../components/Modal";
-import { useDebouncedSave } from "../lib/useDebouncedSave";
 
 type Rsvp = GuestRsvpAnswer;
 
@@ -344,31 +344,22 @@ function SummaryCard({
   );
 }
 
-function GuestRow({ item, eventId, canEdit }: { item: EventItem; eventId: string; canEdit: boolean }) {
+function GuestRow({ item: remote, eventId, canEdit }: { item: EventItem; eventId: string; canEdit: boolean }) {
+  const { item, update, updateNow } = useItemDraft(remote, canEdit);
   const meta = (item.meta ?? {}) as GuestMeta;
   const rsvp: Rsvp = meta.rsvp ?? "pending";
   const plusN = plusOnesFromMeta(meta);
   const dietTags = dietaryTags(meta);
   const [expanded, setExpanded] = useState(false);
   const { user } = useAuth();
-  const toast = useToast();
   const rowId = useId();
 
-  const update = async (patch: Partial<EventItem>) => {
-    if (!canEdit) return;
-    const { error } = await supabase.from("event_items").update(patch).eq("id", item.id);
-    if (error) toast.error(error.message);
-  };
-  const [titleVal, setTitleVal] = useDebouncedSave(item.title, (next) => update({ title: next }));
-
-  const updateMeta = async (patch: Partial<GuestMeta>) => {
-    const newMeta = { ...meta, ...patch };
-    await update({ meta: newMeta as Record<string, unknown> });
-  };
+  const updateMeta = (patch: Partial<GuestMeta>) => update({ meta: patch as Record<string, unknown> });
+  const updateMetaNow = (patch: Partial<GuestMeta>) =>
+    updateNow({ meta: patch as Record<string, unknown> });
 
   const setRsvp = async (next: Rsvp) => {
-    await updateMeta({ rsvp: next });
-    if (user)
+    if ((await updateMetaNow({ rsvp: next })) && user)
       logActivity(eventId, user.id, `marked "${item.title}" as ${RSVP_META[next].label.toLowerCase()}`);
   };
 
@@ -382,7 +373,7 @@ function GuestRow({ item, eventId, canEdit }: { item: EventItem; eventId: string
     const current = new Set(dietTags);
     if (current.has(tag)) current.delete(tag);
     else current.add(tag);
-    await updateMeta({ dietary: Array.from(current) });
+    await updateMetaNow({ dietary: Array.from(current) });
   };
 
   const m = RSVP_META[rsvp];
@@ -392,10 +383,10 @@ function GuestRow({ item, eventId, canEdit }: { item: EventItem; eventId: string
       <div className="flex items-center gap-2 p-3 flex-wrap">
         <span className={`w-2 h-2 rounded-full ${m.dot} shrink-0`} aria-hidden />
         <input
-          aria-label={`Guest name for ${item.title}`}
+          aria-label={`Guest name for ${remote.title}`}
           className="flex-1 min-w-[120px] bg-transparent border-0 focus:outline-hidden text-sm font-medium"
-          value={titleVal}
-          onChange={(e) => setTitleVal(e.target.value)}
+          value={item.title}
+          onChange={(e) => update({ title: e.target.value })}
           disabled={!canEdit}
         />
         {plusN > 0 && (
@@ -461,7 +452,7 @@ function GuestRow({ item, eventId, canEdit }: { item: EventItem; eventId: string
                     checked={!!meta.plus_one}
                     disabled={!canEdit}
                     onChange={(e) =>
-                      updateMeta({
+                      void updateMetaNow({
                         plus_one: e.target.checked,
                         plus_one_count: e.target.checked ? meta.plus_one_count ?? 1 : 0,
                       })
@@ -471,7 +462,7 @@ function GuestRow({ item, eventId, canEdit }: { item: EventItem; eventId: string
                 </label>
                 {meta.plus_one && (
                   <input
-                    aria-label={`Plus-one count for ${item.title}`}
+                    aria-label={`Plus-one count for ${remote.title}`}
                     type="number"
                     min={1}
                     className="input max-w-[80px]"

@@ -79,15 +79,19 @@ function icsEscape(s: string): string {
 }
 
 function foldIcsLine(line: string): string {
-  if (line.length <= 75) return line;
-  const out: string[] = [];
-  let rest = line;
-  while (rest.length > 75) {
-    out.push(rest.slice(0, 75));
-    rest = " " + rest.slice(75);
+  const encoder = new TextEncoder();
+  let out = "";
+  let octets = 0;
+  for (const char of line) {
+    const size = encoder.encode(char).length;
+    if (octets + size > 75) {
+      out += "\r\n ";
+      octets = 1;
+    }
+    out += char;
+    octets += size;
   }
-  if (rest) out.push(rest);
-  return out.join("\r\n");
+  return out;
 }
 
 function formatUtcIcsDate(d: Date): string {
@@ -98,13 +102,6 @@ function formatUtcIcsDate(d: Date): string {
   const min = String(d.getUTCMinutes()).padStart(2, "0");
   const s = String(d.getUTCSeconds()).padStart(2, "0");
   return `${y}${m}${day}T${h}${min}${s}Z`;
-}
-
-function formatAllDayIcsDate(d: Date): string {
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(d.getUTCDate()).padStart(2, "0");
-  return `${y}${m}${day}`;
 }
 
 function buildIcs(event: ShareEvent, token: string): string {
@@ -121,23 +118,25 @@ function buildIcs(event: ShareEvent, token: string): string {
     `X-WR-CALNAME:${icsEscape(event.name)}`,
     "X-PUBLISHED-TTL:PT15M",
     "REFRESH-INTERVAL;VALUE=DURATION:PT15M",
+  ];
+
+  // No date yet: an empty calendar. Subscribers get the event once it is set.
+  if (!event.starts_at) {
+    lines.push("END:VCALENDAR");
+    return lines.map(foldIcsLine).join("\r\n") + "\r\n";
+  }
+
+  const start = new Date(event.starts_at);
+  const end = event.ends_at
+    ? new Date(event.ends_at)
+    : new Date(start.getTime() + 3 * 60 * 60 * 1000);
+  lines.push(
     "BEGIN:VEVENT",
     `UID:${uid}`,
     `DTSTAMP:${stamp}`,
-  ];
-
-  if (event.starts_at) {
-    const start = new Date(event.starts_at);
-    const end = event.ends_at
-      ? new Date(event.ends_at)
-      : new Date(start.getTime() + 3 * 60 * 60 * 1000);
-    lines.push(`DTSTART:${formatUtcIcsDate(start)}`, `DTEND:${formatUtcIcsDate(end)}`);
-  } else {
-    const day = formatAllDayIcsDate(now);
-    const next = new Date(now);
-    next.setUTCDate(next.getUTCDate() + 1);
-    lines.push(`DTSTART;VALUE=DATE:${day}`, `DTEND;VALUE=DATE:${formatAllDayIcsDate(next)}`);
-  }
+    `DTSTART:${formatUtcIcsDate(start)}`,
+    `DTEND:${formatUtcIcsDate(end)}`
+  );
 
   lines.push(`SUMMARY:${icsEscape(event.name)}`);
   if (event.location) lines.push(`LOCATION:${icsEscape(event.location)}`);
