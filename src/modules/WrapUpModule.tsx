@@ -1,23 +1,27 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Archive, Save } from "lucide-react";
 import type { EventRow } from "../lib/database.types";
 import { parseMoneyToCents, formatMoney } from "../lib/format";
 import { useAllItems, useEventPermissions, useWrapUp } from "../lib/hooks";
 import { supabase } from "../lib/supabase";
+import { PlanResults } from "../components/PlanResults";
 import { useAuth } from "../lib/auth";
 import { useToast } from "../lib/toast";
 import { logActivity } from "../lib/activity";
 
 export function WrapUpModule({ event }: { event: EventRow }) {
   const { wrapUp, refresh } = useWrapUp(event.id);
-  const { items } = useAllItems(event.id);
+  const { items, refresh: refreshItems } = useAllItems(event.id);
   const { user } = useAuth();
   const perms = useEventPermissions(event);
   const toast = useToast();
   const [summary, setSummary] = useState("");
   const [lessons, setLessons] = useState("");
   const [finalCost, setFinalCost] = useState("");
-  const [guestCount, setGuestCount] = useState("");
+  // Party Commander sends back how many people it checked in.
+  const came = Math.floor(Number(useSearchParams()[0].get("came"))) || 0;
+  const [guestCount, setGuestCount] = useState(came > 0 ? String(came) : "");
   const [vendorRating, setVendorRating] = useState("5");
   const [saving, setSaving] = useState(false);
 
@@ -26,7 +30,7 @@ export function WrapUpModule({ event }: { event: EventRow }) {
     setSummary(wrapUp.summary ?? "");
     setLessons(wrapUp.lessons ?? "");
     setFinalCost(wrapUp.final_cost_cents ? String(wrapUp.final_cost_cents / 100) : "");
-    setGuestCount(wrapUp.guest_count ? String(wrapUp.guest_count) : "");
+    setGuestCount((current) => (wrapUp.guest_count ? String(wrapUp.guest_count) : current));
     setVendorRating(String(wrapUp.vendor_rating ?? 5));
   }, [wrapUp]);
 
@@ -108,6 +112,8 @@ export function WrapUpModule({ event }: { event: EventRow }) {
           </button>
         )}
       </form>
+
+      <PlanResults items={items} canEdit={perms.canEdit} onSaved={refreshItems} />
     </div>
   );
 }

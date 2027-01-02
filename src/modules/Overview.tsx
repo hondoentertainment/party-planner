@@ -33,6 +33,7 @@ import { computeEventHealthChecklist, computeSuggestions } from "../lib/suggesti
 import { Sentry } from "../lib/sentry";
 import { SuggestionsPanel } from "../components/SuggestionsPanel";
 import { EditEventDialog } from "../components/EditEventDialog";
+import { RunTheNight } from "../components/RunTheNight";
 import { ActivityFeed } from "../components/ActivityFeed";
 import { Modal } from "../components/Modal";
 
@@ -196,6 +197,8 @@ export function Overview({ event }: { event: EventRow }) {
       {showFirstRunBanner && (
         <FirstRunBanner steps={firstRunSteps} onDismiss={dismissFirstRun} />
       )}
+
+      <RunTheNight event={event} items={items} />
 
       <SuggestionsPanel
         suggestions={suggestions}
