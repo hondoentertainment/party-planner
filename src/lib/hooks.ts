@@ -119,6 +119,7 @@ import type {
   UserEventTemplate,
   UserNotification,
 } from "./database.types";
+import type { PastParty } from "./buyPlan";
 import type { Database } from "./database.types.gen";
 import {
   aggregateGuestStatsFromMetaRows,
@@ -980,6 +981,57 @@ export function useWrapUpsAcrossEvents() {
   }, [refresh]);
 
   return { wrapUps, loading, refresh };
+}
+
+/** How many past parties the buying plan learns from. */
+const PAST_PARTIES = 3;
+
+/** The latest parties before this one that have a guest count in their wrap-up, newest first. */
+export function usePastParties(event: EventRow): PastParty[] {
+  const [past, setPast] = useState<PastParty[]>([]);
+  const { id, starts_at: startsAt } = event;
+
+  useEffect(() => {
+    let current = true;
+    const load = async () => {
+      const wraps = await supabase
+        .from("event_wrap_ups")
+        .select("event_id, guest_count")
+        .gt("guest_count", 0)
+        .neq("event_id", id);
+      const came = new Map((wraps.data ?? []).map((w) => [w.event_id, w.guest_count]));
+      if (came.size === 0) return [];
+
+      const events = await supabase
+        .from("events")
+        .select("id, name, starts_at")
+        .in("id", [...came.keys()])
+        .lt("starts_at", startsAt ?? new Date().toISOString())
+        .order("starts_at", { ascending: false })
+        .limit(PAST_PARTIES);
+
+      return Promise.all(
+        (events.data ?? []).map(async (e): Promise<PastParty> => {
+          const [stats, shopping] = await Promise.all([
+            supabase.rpc("get_event_guest_stats", { _event_id: e.id }),
+            supabase.from("event_items").select("*").eq("event_id", e.id).eq("kind", "shopping"),
+          ]);
+          return {
+            name: e.name,
+            saidYes: guestStatsFromRpc(stats.data).totalAttendees,
+            came: came.get(e.id) ?? 0,
+            shopping: (shopping.data ?? []) as EventItem[],
+          };
+        })
+      );
+    };
+    void load().then((parties) => current && setPast(parties));
+    return () => {
+      current = false;
+    };
+  }, [id, startsAt]);
+
+  return past;
 }
 
 export function useUserTemplates(userId: string | undefined) {

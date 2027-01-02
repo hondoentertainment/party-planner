@@ -51,6 +51,7 @@ dropdown, and forward-to-a-friend share. Optionally integrates with
   capacity shortfall, unassigned tasks, no music, etc.) with one-tap CTAs
 - **First-run onboarding tour** — single 4-step centered modal on the
   dashboard for new accounts; dismissable and persisted
+- **How much to buy** — on the Shopping page: works out food, drinks, ice and cups from the RSVPs, learns from what ran out and how many came last time (answered on Post-party), and offers new amounts when the guest list changes. Rules are in `src/lib/buyPlan.ts`.
 - **Budgets** — set a budget; track shopping spend vs estimate
 - **Mobile-first** — bottom-tab navigation on phones, bottom-sheet account
   menu, optimistic UI, swipe-to-delete on checklist rows, large touch targets

@@ -4,13 +4,14 @@ import type { EventRow } from "../lib/database.types";
 import { parseMoneyToCents, formatMoney } from "../lib/format";
 import { useAllItems, useEventPermissions, useWrapUp } from "../lib/hooks";
 import { supabase } from "../lib/supabase";
+import { PlanResults } from "../components/PlanResults";
 import { useAuth } from "../lib/auth";
 import { useToast } from "../lib/toast";
 import { logActivity } from "../lib/activity";
 
 export function WrapUpModule({ event }: { event: EventRow }) {
   const { wrapUp, refresh } = useWrapUp(event.id);
-  const { items } = useAllItems(event.id);
+  const { items, refresh: refreshItems } = useAllItems(event.id);
   const { user } = useAuth();
   const perms = useEventPermissions(event);
   const toast = useToast();
@@ -108,6 +109,8 @@ export function WrapUpModule({ event }: { event: EventRow }) {
           </button>
         )}
       </form>
+
+      <PlanResults items={items} canEdit={perms.canEdit} onSaved={refreshItems} />
     </div>
   );
 }

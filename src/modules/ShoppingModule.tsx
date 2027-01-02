@@ -9,6 +9,7 @@ import { logActivity } from "../lib/activity";
 import { useItemDraft } from "../lib/useItemDraft";
 import { AssigneePicker } from "./ChecklistModule";
 import { formatMoney } from "../lib/format";
+import { BuyPlan } from "../components/BuyPlan";
 import { MoneyInput } from "../components/MoneyInput";
 import { SortableList, SortableRow } from "../components/Sortable";
 
@@ -93,6 +94,10 @@ export function ShoppingModule({ event }: { event: EventRow }) {
 
       {!perms.canEdit && (
         <div className="card p-3 text-sm text-slate-500">Viewer access: this shopping list is read-only.</div>
+      )}
+
+      {!loading && !error && (
+        <BuyPlan event={event} shopping={items} canEdit={perms.canEdit} onSaved={refresh} />
       )}
 
       <form onSubmit={add} className="card p-2 flex items-center gap-2">

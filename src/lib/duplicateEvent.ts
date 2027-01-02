@@ -80,7 +80,7 @@ export async function duplicateEvent(
       phase: it.phase,
       title: it.title,
       description: it.description,
-      meta: it.meta,
+      meta: withoutPlanResult(it.meta),
       position: it.position,
       status: "todo" as const,
       assignee_id: null,
@@ -118,6 +118,13 @@ export async function duplicateEventNextYear(
     shiftDays: 365,
     newName: source.name,
   });
+}
+
+/** The answer to "did it run out?" belongs to the old party. */
+function withoutPlanResult(meta: EventItem["meta"]): EventItem["meta"] {
+  const plan = meta?.plan as Record<string, unknown> | undefined;
+  if (!plan?.result) return meta;
+  return { ...meta, plan: { ...plan, result: undefined } };
 }
 
 function shiftIsoByDays(iso: string, days: number): string {
